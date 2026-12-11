@@ -127,6 +127,7 @@ function render() {
   }
   renderPanes();
   renderSidePanel();
+  $('#claudeBtn').classList.toggle('on', S.sidePanel?.id === 'claude');
   renderExtensions();
   renderWorkspaces();
   renderDownloads();
@@ -356,6 +357,7 @@ document.addEventListener('keydown', (e) => {
 window.drift.on('group-rename', (gid) => setTimeout(() => renameGroup(gid), 60));
 
 // Extension side panel: its header (icon, name, reload, close) above the docked panel.
+const CLAUDE_ICON = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" fill="none" stroke="#c4b8ff" stroke-width="2.4" stroke-linecap="round"><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.5 3.5M15.2 15.2l3.5 3.5M5.3 18.7l3.5-3.5M15.2 8.8l3.5-3.5"/></svg>')}`;
 function renderSidePanel() {
   let h = $('#sideHead');
   const sp = S.sidePanel;
@@ -377,9 +379,14 @@ function renderSidePanel() {
   const r = sp.rect;
   Object.assign(h.style, { left: `${r.x}px`, top: `${r.y}px`, width: `${r.w}px`, height: `${r.h}px` });
   const img = h.querySelector('.sicon');
-  const src = `crx://extension-icon/${sp.id}/32/2?tabId=-1&partition=_self`;
+  const isClaude = sp.id === 'claude';
+  h.classList.toggle('claude', isClaude);
+  // Claude is Stratos' own panel: its spark instead of an extension icon, "new chat" instead of reload.
+  const src = isClaude ? CLAUDE_ICON : `crx://extension-icon/${sp.id}/32/2?tabId=-1&partition=_self`;
   if (img.getAttribute('src') !== src) img.src = src;
   h.querySelector('.title').textContent = sp.name;
+  const re = h.querySelector('.pbtn');
+  re.title = isClaude ? 'New conversation' : 'Reload';
 }
 
 // Split view: a slim header over each half, with "make this tab full size" and close.
@@ -728,6 +735,7 @@ $('#newtab').addEventListener('click', () => send('newTab'));
 $('#newPrivate').addEventListener('click', () => send('newPrivate'));
 $('#addWs').addEventListener('click', () => send('addWs'));
 $('#settingsBtn').addEventListener('click', () => send('openSettings'));
+$('#claudeBtn').addEventListener('click', () => send('toggleClaude'));
 $('#shield').addEventListener('click', () => { $('#shieldPanel').hidden = !$('#shieldPanel').hidden; $('#themePanel').hidden = true; $('#extPanel').hidden = true; });
 $('#themeBtn').addEventListener('click', () => { $('#themePanel').hidden = !$('#themePanel').hidden; $('#shieldPanel').hidden = true; $('#extPanel').hidden = true; render(); });
 

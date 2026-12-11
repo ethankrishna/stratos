@@ -12,6 +12,7 @@ const wsIcons = require('../renderer/wsicons.js');
 const passwords = require('./passwords');
 const updater = require('./updater');
 const importer = require('./importer');
+const { Claude } = require('./claude');
 const path = require('node:path');
 const fs = require('node:fs');
 const { pathToFileURL } = require('node:url');
@@ -135,6 +136,8 @@ let settings = {
   scPromo: true, scPromoAt: 0, scPromoN: 0, scWrap: true,
   passwordsOffer: true, islandBuddy: true, breakEvery: 40,
   buddyShape: 'Ball', buddyEyes: 'Slant', buddyColor: '#f3f2f8', buddyGlow: true,
+  // Claude (from Ember): chat or agent, ask before each agent action, send the page's text
+  aiMode: 'chat', aiPermission: 'ask', aiIncludePage: true, aiModel: 'default',
 };
 const isColor = (c) => typeof c === 'string' && /^#[0-9a-f]{6}$/i.test(c);
 const isBool = (v) => typeof v === 'boolean';
@@ -155,6 +158,7 @@ const SCHEMA = {
   islandBuddy: isBool, breakEvery: oneOf(0, 20, 30, 40, 60),
   buddyShape: oneOf('Ball', 'Cube', 'Pill', 'Hexagon', 'Hex flat'), buddyEyes: oneOf('Slant', 'Dots', 'Squares', 'Sleepy', 'Tall'),
   buddyColor: isColor, buddyGlow: isBool,
+  aiMode: oneOf('chat', 'agent'), aiPermission: oneOf('ask', 'auto'), aiIncludePage: isBool, aiModel: oneOf('default', 'opus', 'sonnet', 'haiku'),
 };
 let extensions = null;
 let overlay = false;   // collapsed sidebar temporarily expanded over the page
@@ -1012,6 +1016,7 @@ function push() {
     // Pinning the first essential (or unpinning the last) adds or removes the bar's row.
     if (settings.tabsLayout === 'top' && contentRect && !htmlFullscreen && contentRect.y !== topBarH()) layout();
     if (ui && !ui.webContents.isDestroyed()) ui.webContents.send('state', snapshot());
+    claudeTheme();
   }, 16);
 }
 
@@ -1303,6 +1308,12 @@ async function fetchSuggestions(q) {
 async function paletteQuery(q) {
   const ql = q.toLowerCase().trim();
   const results = [];
+  // "? question" or "@claude question" asks Claude first; any text can be asked at the end.
+  const claudeQ = q.match(/^\s*(?:\?|@claude)\s*([\s\S]*)/i);
+  if (claudeQ) {
+    results.push({ type: 'claude', value: claudeQ[1].trim(), title: claudeQ[1].trim() || 'Ask Claude…', hint: 'Ask Claude' });
+    return results;
+  }
   const looksUrl = toUrl(q) && !toUrl(q).startsWith(SEARCH[settings.search].url.split('%s')[0]);
   const site = visitedSite(q);
   // "scho…" goes straight to your school's Schoology (with Stratos' look when that's on).
@@ -1337,6 +1348,7 @@ async function paletteQuery(q) {
     results.push({ type: 'url', value: h.url, title: h.title, url: h.url, favicon: h.favicon || faviconFor(h.url), hint: 'History' });
     if (seen.size >= 5) break;
   }
+  if (ql.length > 1 && !looksUrl && !inPrivate()) results.push({ type: 'claude', value: q.trim(), title: q.trim(), hint: 'Ask Claude' });
   return results;
 }
 
@@ -2776,6 +2788,7 @@ function pageMenu(t, p) {
       { label: `Search for “${q.length > 24 ? `${q.slice(0, 24)}…` : q}”`, click: () => createTab({ url: SEARCH[settings.search].url.replace('%s', encodeURIComponent(q)), index: nextIdx() }) }, sep,
     );
   }
+  items.push(...claudeMenu(t, p));
   items.push(
     { label: 'Back', enabled: wc.navigationHistory.canGoBack(), click: () => wc.navigationHistory.goBack() },
     { label: 'Forward', enabled: wc.navigationHistory.canGoForward(), click: () => wc.navigationHistory.goForward() },
@@ -2888,6 +2901,7 @@ function setSetting(key, value) {
   applyTheme(); layout(); push(); save();
   if (key === 'devRing') for (const t of tabs.values()) applyDevGlow(t);
   if (key === 'islandMedia') islandMedia();
+  if (/^ai[A-Z]/.test(key)) claudeInit(); // the panel shows the same choices as Settings
   if (key === 'tabsLayout') { topDrawer = false; overlay = false; }
   if (key === 'islandBuddy' || key === 'breakEvery' || key.startsWith('buddy')) { if (key === 'breakEvery') breakAt = 0; ensureIsland().then(pushIslandConfig); }
   if (key === 'schoolIsland' || key === 'school') { schoolKey = ''; pushSchool(); }
@@ -2990,8 +3004,157 @@ function closeSidePanel(quiet) {
   const { view } = sidePanel;
   sidePanel = null;
   try { win.contentView.removeChildView(view); } catch { /* window closing */ }
-  if (!view.webContents.isDestroyed()) view.webContents.close();
+  if (view !== claudeView && !view.webContents.isDestroyed()) view.webContents.close();
   if (!quiet) { layout(); push(); }
+}
+
+// ---------------------------------------------------------------- Claude (from Ember)
+// Claude docks in the side-panel spot, like an extension's panel, but it's Stratos' own page.
+// Its view is kept when the panel closes, so the conversation is still there next time.
+const CLAUDE_ID = 'claude';
+let claude = null;
+let claudeView = null;
+let claudeReady = false;
+let claudeQueue = [];
+let claudeThemeKey = '';
+const wsColor = () => workspaces.find((w) => w.id === activeWs)?.color || '#8b7cf6';
+function claudeSend(channel, data) {
+  if (!claudeView || claudeView.webContents.isDestroyed()) return;
+  if (!claudeReady) { claudeQueue.push([channel, data]); return; }
+  claudeView.webContents.send(`claude:${channel}`, data);
+}
+function claudeThemeData() {
+  const t = tabs.get(activeId);
+  const page = !t || t.private || !isWeb(t.url) ? '' : (t.title && t.title !== t.url ? t.title : hostOf(t.url));
+  return { accent: wsColor(), bg: settings.bg, page: page.length > 34 ? `${page.slice(0, 33)}…` : page };
+}
+function claudeTheme() {
+  if (!claudeView || !claudeReady) return;
+  const d = claudeThemeData();
+  const k = JSON.stringify(d);
+  if (k === claudeThemeKey) return;
+  claudeThemeKey = k;
+  claudeSend('theme', d);
+}
+function claudeInit() {
+  claudeSend('init', {
+    settings: { aiMode: settings.aiMode, aiPermission: settings.aiPermission, aiIncludePage: settings.aiIncludePage, aiModel: settings.aiModel },
+    found: !!claude?.status().found, theme: claudeThemeData(),
+  });
+}
+function openClaude() {
+  if (!win || win.isDestroyed()) return;
+  if (sidePanel?.id === CLAUDE_ID) return;
+  closeSidePanel(true);
+  sideAway = null;
+  if (!claudeView || claudeView.webContents.isDestroyed()) {
+    claudeReady = false; claudeQueue = []; claudeThemeKey = '';
+    claudeView = new WebContentsView({ webPreferences: { preload: preload('claude'), sandbox: true, contextIsolation: true, spellcheck: true } });
+    claudeView.setBackgroundColor(settings.bg);
+    const wc = claudeView.webContents;
+    wc.setWindowOpenHandler(({ url: u }) => { if (isWeb(u)) createTab({ url: u, index: nextIndex() }); return { action: 'deny' }; });
+    wc.on('will-navigate', (e) => e.preventDefault());
+    wc.on('before-input-event', (e, input) => { if (handleKey(input)) e.preventDefault(); });
+    wc.on('render-process-gone', () => { claudeReady = false; claude?.stop(); });
+    wc.loadFile(page('claude.html'));
+  }
+  sidePanel = { id: CLAUDE_ID, name: 'Claude', view: claudeView, head: null };
+  win.contentView.addChildView(claudeView);
+  if (island && !island.webContents.isDestroyed()) win.contentView.addChildView(island); // buddy stays on top
+  animateLayout(); push();
+}
+function toggleClaude() {
+  if (sidePanel?.id === CLAUDE_ID) { closeSidePanel(); activeWc()?.focus(); return; }
+  openClaude();
+  setTimeout(() => claudeView?.webContents.focus(), 60);
+  claudeSend('quick', 'focus');
+}
+// Open the panel and ask: 'summarize', 'focus', or { prompt, label }.
+function askClaude(q) {
+  openClaude();
+  setTimeout(() => claudeView?.webContents.focus(), 60);
+  claudeSend('quick', q);
+}
+const CLAUDE_REWRITES = [
+  ['Fix spelling & grammar', 'Fix the spelling and grammar of this text. Keep its meaning, tone and formatting.'],
+  ['Make it clearer', 'Rewrite this text so it is clearer and easier to read.'],
+  ['Make it shorter', 'Make this text more concise without losing anything important.'],
+  ['Make it more formal', 'Rewrite this text in a more formal, professional tone.'],
+  ['Make it friendlier', 'Rewrite this text in a warmer, friendlier tone.'],
+];
+async function rewriteWithClaude(wc, instruction, text) {
+  toast({ type: 'info', title: 'Claude is rewriting…', duration: 2500 });
+  try {
+    const out = await claude.quick(`${instruction}\nReturn ONLY the rewritten text, with no preamble, quotes or explanation.\n\nText:\n${text}`);
+    if (wc.isDestroyed()) return;
+    wc.insertText(String(out || '').trim());
+    toast({ type: 'success', title: 'Rewritten by Claude' });
+  } catch (e) { toast({ type: 'error', title: 'Claude couldn’t rewrite that', description: String(e.message || e).slice(0, 160) }); }
+}
+function claudeMenu(t, p) {
+  const sep = { type: 'separator' };
+  const sel = (p.selectionText || '').trim();
+  const short = sel.length > 24 ? `${sel.slice(0, 24)}…` : sel;
+  const items = [];
+  if (t.private) return items; // Claude can't see private tabs
+  if (p.isEditable && sel) {
+    items.push({ label: 'Rewrite with Claude', submenu: CLAUDE_REWRITES.map(([label, how]) => ({ label, click: () => rewriteWithClaude(t.view.webContents, how, p.selectionText) })) }, sep);
+  } else if (sel) {
+    items.push(
+      { label: `Ask Claude about “${short}”`, click: () => askClaude({ prompt: `Explain this: "${sel}"` }) },
+      { label: 'Translate with Claude', click: () => askClaude({ prompt: `Translate this into English (or into Spanish if it is already English), and briefly note anything idiomatic:\n\n"${sel}"`, label: `Translate “${short}”` }) },
+      { label: 'Summarize Selection', click: () => askClaude({ prompt: `Summarize this:\n\n"${sel}"`, label: `Summarize “${short}”` }) }, sep,
+    );
+  }
+  if (p.linkURL && isWeb(p.linkURL)) items.push({ label: 'Ask Claude About This Link', click: () => askClaude({ prompt: `What is at this link and is it worth opening? ${p.linkURL}` }) }, sep);
+  if (!p.isEditable && !sel && isWeb(t.url)) {
+    items.push(
+      { label: 'Summarize Page with Claude', accelerator: 'CmdOrCtrl+Shift+U', click: () => askClaude('summarize') },
+      { label: 'Ask Claude About This Page', accelerator: 'CmdOrCtrl+J', click: () => askClaude('focus') }, sep,
+    );
+  }
+  return items;
+}
+function setupClaude() {
+  claude = new Claude({
+    workDir: path.join(USER, 'claude-workspace'),
+    browser: {
+      tabs: () => order.map((id) => tabs.get(id)).filter((t) => t && !t.private)
+        .map((t) => ({ id: t.id, title: t.title || t.url, url: t.url === NEWTAB ? 'stratos://newtab' : t.url, active: t.id === activeId })),
+      wcFor: (id) => {
+        const t = tabs.get(id == null ? activeId : Number(id));
+        if (!t || t.private) return null;
+        ensureView(t);
+        return t.view?.webContents || null;
+      },
+      open: (u, background) => createTab({ url: u, activate: !background, index: nextIndex() }).id,
+      activate: (id) => activate(Number(id)),
+      close: (id) => closeTab(Number(id)),
+      toUrl: (x) => toUrl(x) || String(x),
+      bookmarks: (q, n) => { const ql = String(q).toLowerCase(); return bookmarks.filter((b) => (b.title || '').toLowerCase().includes(ql) || b.url.toLowerCase().includes(ql)).slice(0, n); },
+      history: (q, n) => queryHistory(q).slice(0, n),
+      settings: () => settings,
+      accent: wsColor,
+      send: (ev) => claudeSend('event', ev),
+    },
+  });
+  claude.start().catch((e) => dlog('[claude] could not start', e.message));
+  const fromPanel = (e) => claudeView && e.sender === claudeView.webContents;
+  const onP = (name, fn) => ipcMain.on(`claude:${name}`, (e, ...a) => { if (fromPanel(e)) fn(...a); });
+  onP('ready', () => {
+    claudeReady = true; claudeThemeKey = '';
+    claudeInit();
+    claudeThemeKey = JSON.stringify(claudeThemeData());
+    const q = claudeQueue; claudeQueue = [];
+    for (const [c, d] of q) claudeSend(c, d);
+  });
+  onP('ask', (a) => { if (a && typeof a.prompt === 'string' && a.prompt.trim()) claude.ask({ prompt: a.prompt.slice(0, 100000), mode: a.mode, includePage: a.includePage !== false }); });
+  onP('stop', () => claude.stop());
+  onP('reset', () => claude.reset());
+  onP('confirm', (id, allow) => claude.answerConfirm(String(id), !!allow));
+  onP('set', (k, v) => { if (/^ai[A-Z]/.test(k)) setSetting(k, v); });
+  onP('open', (u) => { if (isWeb(u)) createTab({ url: u, index: nextIndex() }); });
+  onP('focusPage', () => activeWc()?.focus());
 }
 function setupSidePanels() {
   const api = extensions.ctx.router.apiHandler();
@@ -3221,6 +3384,10 @@ function handleKey(input) {
   if (c && s && k === 'x') { startSnip(); return true; }
   if (c && k === 'q') { app.quit(); return true; }
   if (c && k === ',') { openSettings(); return true; }
+  // Claude: Ctrl+J asks about the page, Ctrl+Shift+U summarizes it, Ctrl+Shift+. shows/hides the panel
+  if (c && !s && k === 'j') { askClaude('focus'); return true; }
+  if (c && s && k === 'u') { if (!tabs.get(activeId)?.private) askClaude('summarize'); return true; }
+  if (c && s && (input.code === 'Period' || k === '.' || k === '>')) { toggleClaude(); return true; }
   if (k === 'escape' && wc?.isLoading()) { wc.stop(); return false; }
   return false;
 }
@@ -3243,6 +3410,8 @@ function setupIpc() {
   });
   on('ready', () => push());
   on('navigate', (text) => {
+    const ask = String(text || '').match(/^\s*(?:\?|@claude)\s+([\s\S]+)/i);
+    if (ask) { askClaude({ prompt: ask[1].trim() }); return; }
     const url = toUrl(text);
     const wc = activeWc();
     if (url && wc) { wc.loadURL(url).catch(() => {}); wc.focus(); }
@@ -3264,7 +3433,8 @@ function setupIpc() {
   on('peek', () => { if (settings.sidebar || settings.tabsLayout === 'top' || overlay) return; overlay = true; push(); animateLayout(); });
   on('openSettings', (section) => openSettings(section));
   on('closeSidePanel', () => closeSidePanel());
-  on('reloadSidePanel', () => sidePanel?.view.webContents.reload());
+  on('reloadSidePanel', () => { if (sidePanel?.id === CLAUDE_ID) { claude?.reset(); claudeView?.webContents.reload(); claudeReady = false; } else sidePanel?.view.webContents.reload(); });
+  on('toggleClaude', () => toggleClaude());
   on('history', (q) => ui.webContents.send('history', queryHistory(q)));
   on('historyOpen', (url) => { if (isWeb(url)) createTab({ url, index: nextIndex() }); });
   on('historyRemove', (url) => { history = history.filter((h) => h.url !== url); saveHistory(); ui.webContents.send('history-changed'); });
@@ -3414,6 +3584,7 @@ function setupIpc() {
     if (r.type === 'tab') return activate(r.value);
     if (r.type === 'newtab') return newTab();
     if (r.type === 'schoology') return openClasses();
+    if (r.type === 'claude') return askClaude(String(r.value || '').trim() ? { prompt: String(r.value).slice(0, 20000) } : 'focus');
     const url = r.type === 'search' ? SEARCH[settings.search].url.replace('%s', encodeURIComponent(r.value)) : toUrl(r.value);
     if (url) createTab({ url, index: settings.newTabPosition === 'next' ? nextIndex() : undefined, private: inPrivate() });
   });
@@ -3426,6 +3597,7 @@ function setupIpc() {
     searchEngines: Object.fromEntries(Object.entries(SEARCH).map(([k, v]) => [k, v.name])),
     shieldsOff: [...shieldsOff], engineReady: !!engine,
     version: app.getVersion(), electron: process.versions.electron, chrome: process.versions.chrome,
+    claude: claude ? claude.status() : { found: false },
     whatsNew: whatsNew(),
   });
   ipcMain.handle('settings:get', (e) => (fromSettings(e) ? settingsInfo() : null));
@@ -3459,6 +3631,7 @@ function setupIpc() {
     toast({ type: 'info', title: 'Extension removed', description: name });
     return true;
   });
+  ipcMain.on('settings:openClaude', (e) => { if (fromSettings(e)) askClaude('focus'); });
   ipcMain.on('settings:openWebStore', (e) => { if (fromSettings(e)) createTab({ url: 'https://chromewebstore.google.com/category/extensions' }); });
   ipcMain.handle('settings:clearHistory', (e) => { if (!fromSettings(e)) return false; history = []; saveHistory(); toast({ type: 'success', title: 'History cleared' }); return true; });
   ipcMain.on('settings:toast', (e, t) => { if (fromSettings(e) && t && typeof t.title === 'string') toast({ type: ['success', 'info', 'warning', 'error'].includes(t.type) ? t.type : 'success', title: t.title.slice(0, 120), description: typeof t.description === 'string' && t.description ? t.description.slice(0, 200) : undefined }); });
@@ -3780,6 +3953,7 @@ if (!app.requestSingleInstanceLock()) {
       },
     });
     setupSidePanels();
+    setupClaude();
     ElectronChromeExtensions.handleCRXProtocol(ses);
     try { await installChromeWebStore({ session: ses }); } catch (e) { console.error('[drift] extensions:', e.message); }
     ses.on('extension-loaded', (_, ext) => toast({ type: 'success', title: 'Extension added', description: ext.name }));

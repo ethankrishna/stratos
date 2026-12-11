@@ -130,6 +130,7 @@ if (location.href.startsWith('stratos://settings')) {
     extensions: () => ipcRenderer.invoke('settings:extensions'),
     removeExtension: (id) => ipcRenderer.invoke('settings:removeExtension', id),
     openWebStore: () => ipcRenderer.send('settings:openWebStore'),
+    openClaude: () => ipcRenderer.send('settings:openClaude'),
     clearHistory: () => ipcRenderer.invoke('settings:clearHistory'),
     toast: (t) => ipcRenderer.send('settings:toast', t),
     school: () => ipcRenderer.invoke('settings:school'),

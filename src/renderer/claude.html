@@ -1,0 +1,179 @@
+<!doctype html>
+<html>
+<head>
+  <meta charset="utf-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; img-src * data:; style-src 'self' 'unsafe-inline'">
+  <title>Claude</title>
+  <style>
+    :root {
+      --accent: #8b7cf6; --bg: #141318; --fg: #ecebf2; --muted: rgba(236, 235, 242, .55);
+      --hover: rgba(255, 255, 255, .06); --active: rgba(255, 255, 255, .12); --line: rgba(255, 255, 255, .08);
+      --spring: linear(0.000, 0.038, 0.131, 0.251, 0.380, 0.505, 0.618, 0.716, 0.798, 0.864, 0.915, 0.953, 0.980, 0.998, 1.010, 1.016, 1.019, 1.020, 1.019, 1.017, 1.014, 1.012, 1.009, 1.007, 1.005, 1.004, 1.002, 1.001, 1.001, 1.000, 1);
+      --bounce: cubic-bezier(.34, 1.18, .64, 1);
+    }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; overflow: hidden; }
+    body {
+      font: 13px/1.45 "Inter", system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--fg);
+      display: flex; flex-direction: column;
+      background:
+        radial-gradient(420px 300px at 110% -10%, color-mix(in srgb, var(--accent) 22%, transparent), transparent 70%),
+        radial-gradient(380px 260px at -20% 110%, color-mix(in srgb, var(--accent) 12%, transparent), transparent 70%),
+        color-mix(in srgb, var(--bg) 88%, #fff 4%);
+      user-select: none;
+    }
+    button { font: inherit; color: inherit; background: none; border: 0; cursor: pointer; padding: 0; }
+    svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+    .spark { color: var(--accent); filter: drop-shadow(0 0 6px color-mix(in srgb, var(--accent) 60%, transparent)); }
+
+    /* ---------------- top: mode switch + new chat */
+    .head { display: flex; align-items: center; gap: 8px; padding: 10px 10px 8px; flex: none; }
+    .seg { position: relative; display: grid; grid-template-columns: 1fr 1fr; flex: 1; background: rgba(255, 255, 255, .06); border: 1px solid var(--line); border-radius: 10px; padding: 2px; }
+    .seg .pill { position: absolute; top: 2px; bottom: 2px; left: 2px; width: calc(50% - 2px); border-radius: 8px; background: color-mix(in srgb, var(--accent) 34%, rgba(255, 255, 255, .08)); box-shadow: 0 2px 10px color-mix(in srgb, var(--accent) 30%, transparent); transition: transform .45s var(--spring); }
+    .seg.agent .pill { transform: translateX(100%); }
+    .seg button { position: relative; height: 26px; border-radius: 8px; font-size: 12px; font-weight: 600; color: var(--muted); display: flex; align-items: center; justify-content: center; gap: 6px; transition: color .15s; }
+    .seg button svg { width: 13px; height: 13px; }
+    .seg button.on { color: var(--fg); }
+    .icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; color: var(--muted); transition: transform .35s var(--bounce), background .15s, color .15s; flex: none; }
+    .icon:hover { background: var(--hover); color: var(--fg); }
+    .icon:active { transform: scale(.86); transition-duration: .08s; }
+    .note { margin: 0 10px 6px; padding: 7px 10px; border-radius: 10px; font-size: 11.5px; color: var(--muted); background: color-mix(in srgb, var(--accent) 10%, transparent); border: 1px solid color-mix(in srgb, var(--accent) 25%, transparent); animation: rin .4s var(--spring); }
+    .note b { color: var(--fg); font-weight: 600; }
+    .note button { color: var(--accent); font-weight: 600; font-size: 11.5px; }
+    .note[hidden] { display: none; }
+
+    /* ---------------- conversation */
+    #log { flex: 1; overflow-y: auto; padding: 6px 12px 14px; display: flex; flex-direction: column; gap: 10px; scrollbar-width: thin; scrollbar-color: rgba(255,255,255,.12) transparent; user-select: text; }
+    #empty { margin: auto 0; text-align: center; padding: 10px 4px 20px; user-select: none; }
+    #empty[hidden] { display: none; }
+    .hero { width: 58px; height: 58px; margin: 0 auto 12px; border-radius: 18px; display: grid; place-items: center; background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .05)); border: 1px solid color-mix(in srgb, var(--accent) 30%, transparent); box-shadow: 0 10px 30px color-mix(in srgb, var(--accent) 22%, transparent); animation: float 5s ease-in-out infinite; }
+    .hero svg { width: 28px; height: 28px; }
+    @keyframes float { 50% { transform: translateY(-4px); } }
+    #empty h3 { margin: 0 0 4px; font-size: 16px; font-weight: 650; letter-spacing: -.01em; }
+    #empty p { margin: 0 0 14px; color: var(--muted); font-size: 12.5px; }
+    .chips { display: flex; flex-direction: column; gap: 6px; }
+    .chips button { display: flex; align-items: center; gap: 10px; text-align: left; padding: 9px 11px; border-radius: 11px; background: rgba(255, 255, 255, .05); border: 1px solid var(--line); font-size: 12.5px; transition: transform .45s var(--spring), background .15s, border-color .15s; animation: rin .5s var(--spring) backwards; }
+    .chips button:nth-child(2) { animation-delay: .03s; } .chips button:nth-child(3) { animation-delay: .06s; } .chips button:nth-child(4) { animation-delay: .09s; } .chips button:nth-child(5) { animation-delay: .12s; } .chips button:nth-child(6) { animation-delay: .15s; }
+    .chips button:hover { background: color-mix(in srgb, var(--accent) 16%, rgba(255, 255, 255, .05)); border-color: color-mix(in srgb, var(--accent) 40%, transparent); transform: translateX(3px); }
+    .chips button svg { width: 14px; height: 14px; color: var(--accent); }
+    @keyframes rin { from { opacity: 0; transform: translateY(6px); } }
+
+    .msg { animation: rin .4s var(--spring); }
+    .msg.user { align-self: flex-end; max-width: 88%; }
+    .msg.user .bubble { padding: 8px 12px; border-radius: 14px 14px 4px 14px; background: color-mix(in srgb, var(--accent) 30%, rgba(255, 255, 255, .06)); border: 1px solid color-mix(in srgb, var(--accent) 35%, transparent); white-space: pre-wrap; word-wrap: break-word; }
+    .msg.assistant { max-width: 100%; }
+    .msg.assistant .body { word-wrap: break-word; }
+    .msg.assistant .tools { display: flex; gap: 4px; margin-top: 4px; opacity: 0; transition: opacity .15s; }
+    .msg.assistant:hover .tools { opacity: 1; }
+    .tools button { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--muted); padding: 3px 7px; border-radius: 6px; }
+    .tools button:hover { background: var(--hover); color: var(--fg); }
+    .tools svg { width: 12px; height: 12px; }
+    .body p { margin: 0 0 8px; } .body p:last-child { margin-bottom: 0; }
+    .body h3, .body h4, .body h5, .body h6 { margin: 12px 0 6px; font-size: 13.5px; font-weight: 650; }
+    .body ul, .body ol { margin: 0 0 8px; padding-left: 20px; } .body li { margin: 2px 0; } .body li.sub { margin-left: 16px; }
+    .body a { color: color-mix(in srgb, var(--accent) 70%, #fff); text-decoration: none; border-bottom: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); cursor: pointer; }
+    .body a:hover { border-bottom-color: currentColor; }
+    .body code { font: 12px ui-monospace, "SF Mono", Menlo, monospace; background: rgba(255, 255, 255, .08); padding: 1px 5px; border-radius: 5px; }
+    .body pre { position: relative; margin: 0 0 8px; padding: 10px 12px; background: rgba(0, 0, 0, .32); border: 1px solid var(--line); border-radius: 10px; overflow-x: auto; }
+    .body pre code { background: none; padding: 0; white-space: pre; }
+    .copy-code { position: absolute; top: 6px; right: 6px; font-size: 10.5px; color: var(--muted); padding: 2px 7px; border-radius: 6px; background: rgba(255, 255, 255, .07); }
+    .copy-code:hover { color: var(--fg); }
+    .body blockquote { margin: 0 0 8px; padding-left: 10px; border-left: 2px solid var(--accent); color: var(--muted); }
+    .body table { border-collapse: collapse; margin: 0 0 8px; font-size: 12px; display: block; overflow-x: auto; }
+    .body th, .body td { border: 1px solid var(--line); padding: 4px 8px; text-align: left; }
+    .body th { background: rgba(255, 255, 255, .05); }
+    .body hr { border: 0; border-top: 1px solid var(--line); margin: 10px 0; }
+
+    .activity { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--muted); padding: 2px 2px; animation: rin .3s var(--spring); }
+    .activity .dot { width: 7px; height: 7px; border-radius: 50%; background: var(--muted); flex: none; }
+    .activity.live { color: var(--fg); }
+    .activity.live .dot { background: var(--accent); box-shadow: 0 0 0 0 var(--accent); animation: ping 1.2s ease-out infinite; }
+    @keyframes ping { 0% { box-shadow: 0 0 0 0 color-mix(in srgb, var(--accent) 60%, transparent); } 100% { box-shadow: 0 0 0 8px transparent; } }
+    .thinking { display: flex; gap: 5px; padding: 6px 2px; }
+    .thinking i { width: 7px; height: 7px; border-radius: 50%; background: var(--accent); animation: bob 1s ease-in-out infinite; opacity: .5; }
+    .thinking i:nth-child(2) { animation-delay: .15s; } .thinking i:nth-child(3) { animation-delay: .3s; }
+    @keyframes bob { 50% { transform: translateY(-4px); opacity: 1; } }
+    .err { padding: 9px 11px; border-radius: 11px; font-size: 12.5px; background: rgba(255, 95, 87, .1); border: 1px solid rgba(255, 95, 87, .3); color: #ffb4ae; animation: rin .3s var(--spring); }
+    .err code { font: 11.5px ui-monospace, monospace; background: rgba(255, 255, 255, .08); padding: 1px 5px; border-radius: 5px; color: var(--fg); }
+    .confirm { padding: 10px 11px; border-radius: 12px; background: color-mix(in srgb, var(--accent) 12%, rgba(255, 255, 255, .04)); border: 1px solid color-mix(in srgb, var(--accent) 40%, transparent); animation: rin .35s var(--spring); }
+    .confirm .q { white-space: pre-wrap; word-wrap: break-word; font-size: 12.5px; }
+    .confirm .row { display: flex; gap: 6px; margin-top: 8px; font-size: 12px; color: var(--muted); }
+    .confirm .row button { flex: 1; height: 28px; border-radius: 8px; font-size: 12px; font-weight: 600; background: rgba(255, 255, 255, .08); transition: transform .3s var(--bounce), background .15s; }
+    .confirm .row button:active { transform: scale(.94); }
+    .confirm .row .allow { background: var(--accent); color: #fff; }
+    .confirm .row .allow:hover { filter: brightness(1.1); }
+    .confirm .row .deny:hover { background: rgba(255, 255, 255, .14); }
+
+    /* ---------------- composer */
+    .foot { flex: none; padding: 8px 10px 10px; }
+    .ctx { display: flex; gap: 6px; margin-bottom: 6px; }
+    .ctx button { display: flex; align-items: center; gap: 6px; max-width: 100%; height: 24px; padding: 0 9px; border-radius: 999px; font-size: 11.5px; color: var(--muted); border: 1px solid var(--line); transition: background .15s, color .15s, border-color .15s; }
+    .ctx button svg { width: 12px; height: 12px; }
+    .ctx button span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .ctx button.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 16%, transparent); border-color: color-mix(in srgb, var(--accent) 40%, transparent); }
+    .box {
+      display: flex; align-items: flex-end; gap: 6px; padding: 6px 6px 6px 12px; border-radius: 14px;
+      background: rgba(255, 255, 255, .07); border: 1px solid rgba(255, 255, 255, .06); box-shadow: inset 0 1px 0 rgba(255, 255, 255, .05);
+      transition: background .15s, border-color .15s, box-shadow .2s;
+    }
+    .box:focus-within { background: rgba(0, 0, 0, .3); border-color: color-mix(in srgb, var(--accent) 70%, transparent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+    textarea { flex: 1; min-width: 0; resize: none; background: none; border: 0; outline: 0; color: var(--fg); font: inherit; padding: 5px 0; max-height: 160px; user-select: text; }
+    textarea::placeholder { color: var(--muted); }
+    textarea::selection, #log ::selection { background: color-mix(in srgb, var(--accent) 55%, transparent); }
+    #send { width: 30px; height: 30px; border-radius: 10px; display: grid; place-items: center; background: var(--accent); color: #fff; transition: transform .35s var(--bounce), opacity .15s, filter .15s; flex: none; }
+    #send:hover:not(:disabled) { filter: brightness(1.12); transform: scale(1.06); }
+    #send:active:not(:disabled) { transform: scale(.88); }
+    #send:disabled { opacity: .35; cursor: default; }
+    #send.stop { background: rgba(255, 255, 255, .14); }
+    .hint { margin-top: 6px; text-align: center; font-size: 10.5px; color: var(--muted); opacity: .8; }
+    .hint select { font: inherit; color: var(--muted); background: none; border: 0; outline: 0; cursor: pointer; }
+    .hint select:hover { color: var(--fg); }
+    .hint select option { background: var(--bg); color: var(--fg); }
+  </style>
+</head>
+<body>
+  <div class="head">
+    <div class="seg" id="mode">
+      <span class="pill"></span>
+      <button data-mode="chat" class="on" title="Claude reads the page and answers"><svg viewBox="0 0 24 24"><path d="M21 12a8 8 0 0 1-11.6 7.1L4 20l1-4.6A8 8 0 1 1 21 12z"/></svg>Chat</button>
+      <button data-mode="agent" title="Claude can click, type and browse for you"><svg viewBox="0 0 24 24"><path d="M5 3l14 8-6 2-2 6z"/></svg>Agent</button>
+    </div>
+    <button class="icon" id="new" title="New conversation"><svg viewBox="0 0 24 24"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L7 19l-4 1 1-4z"/></svg></button>
+  </div>
+  <div class="note" id="agentNote" hidden><b>Agent mode:</b> Claude can click, type and browse in your tabs. <span id="perm"></span></div>
+
+  <div id="log">
+    <div id="empty">
+      <div class="hero"><svg class="spark" viewBox="0 0 24 24"><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.5 3.5M15.2 15.2l3.5 3.5M5.3 18.7l3.5-3.5M15.2 8.8l3.5-3.5"/></svg></div>
+      <h3>How can I help?</h3>
+      <p>I can see the page you're on. Ask anything, or try:</p>
+      <div class="chips">
+        <button data-q="summarize"><svg viewBox="0 0 24 24"><path d="M4 6h16M4 12h10M4 18h7"/></svg>Summarize this page</button>
+        <button data-q="Give me the key takeaways from this page as bullet points."><svg viewBox="0 0 24 24"><path d="M9 11l3 3 8-8M20 12v7a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h9"/></svg>Key takeaways</button>
+        <button data-q="Explain this page simply, like I'm new to the topic."><svg viewBox="0 0 24 24"><path d="M9 18h6M10 22h4M12 2a7 7 0 0 0-4 12.7V17h8v-2.3A7 7 0 0 0 12 2z"/></svg>Explain it simply</button>
+        <button data-q="Quiz me on this page: ask me 5 questions one at a time and tell me if I got each right."><svg viewBox="0 0 24 24"><path d="M9.1 9a3 3 0 0 1 5.8 1c0 2-3 3-3 3M12 17h.01M12 22a10 10 0 1 0 0-20 10 10 0 0 0 0 20z"/></svg>Quiz me on this</button>
+        <button data-q="Draft a reply to the email or message I'm looking at. Keep it friendly and concise."><svg viewBox="0 0 24 24"><path d="M9 17l-5-5 5-5M4 12h11a5 5 0 0 1 5 5v2"/></svg>Draft a reply</button>
+        <button data-q="Find 3 other good sources related to this page and tell me how they differ."><svg viewBox="0 0 24 24"><path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/></svg>Related sources</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="foot">
+    <div class="ctx"><button id="pageCtx" class="on" title="Send the page's text with each message"><svg viewBox="0 0 24 24"><path d="M14 3H7a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V8zM14 3v5h5M9 13h6M9 17h4"/></svg><span id="pageLbl">This page</span></button></div>
+    <div class="box">
+      <textarea id="input" rows="1" placeholder="Ask Claude about this page…" spellcheck="true"></textarea>
+      <button id="send" title="Send (Enter)"></button>
+    </div>
+    <div class="hint" id="hint">Uses your Claude plan through Claude Code ·
+      <select id="model" title="Model">
+        <option value="default">Default model</option>
+        <option value="opus">Opus</option>
+        <option value="sonnet">Sonnet</option>
+        <option value="haiku">Haiku</option>
+      </select>
+    </div>
+  </div>
+  <script src="markdown.js"></script>
+  <script src="claude-panel.js"></script>
+</body>
+</html>

@@ -99,11 +99,34 @@ function firefoxProfiles(name, root) {
   return out;
 }
 
+// Ember (an Electron browser): one folder per Ember account, each with a profile.json
+// holding its bookmarks ({ bar, other } trees) and history ([{ url, title, time }]).
+const EMBER = process.platform === 'win32' ? path.join(ROAMING, 'Ember')
+  : process.platform === 'darwin' ? path.join(HOME, 'Library', 'Application Support', 'Ember')
+    : path.join(process.env.XDG_CONFIG_HOME || path.join(HOME, '.config'), 'Ember');
+function emberProfiles(root) {
+  const out = [];
+  let names = {};
+  try { for (const a of JSON.parse(fs.readFileSync(path.join(root, 'accounts.json'), 'utf8')).accounts || []) names[a.id] = a.name || a.username; } catch { names = {}; }
+  let dirs = [];
+  try { dirs = fs.readdirSync(path.join(root, 'accounts')); } catch { return out; }
+  for (const d of dirs) {
+    const dir = path.join(root, 'accounts', d);
+    if (!exists(path.join(dir, 'profile.json'))) continue;
+    out.push({ id: `ember:${dir}`, kind: 'ember', browser: 'Ember', profile: names[d] || d, dir });
+  }
+  return out;
+}
+function emberData(p) {
+  try { return JSON.parse(fs.readFileSync(path.join(p.dir, 'profile.json'), 'utf8')) || {}; } catch { return {}; }
+}
+
 // Every browser profile on this computer that has something to import.
 function detect() {
   const out = [];
   for (const [n, r] of CHROMIUM) if (exists(r)) out.push(...chromiumProfiles(n, r));
   for (const [n, r] of FIREFOX) if (exists(r)) out.push(...firefoxProfiles(n, r));
+  if (exists(EMBER)) out.push(...emberProfiles(EMBER));
   return out;
 }
 
@@ -145,6 +168,11 @@ function withDb(file, fn) {
 const web = (u) => typeof u === 'string' && /^https?:\/\//.test(u);
 
 function history(p, limit = 5000) {
+  if (p.kind === 'ember') {
+    const h = Array.isArray(emberData(p).history) ? emberData(p).history : [];
+    return h.filter((r) => r && web(r.url) && Number.isFinite(r.time)).sort((x, y) => y.time - x.time).slice(0, limit)
+      .map((r) => ({ url: r.url, title: r.title || r.url, time: r.time }));
+  }
   if (p.kind === 'chromium') {
     const f = path.join(p.dir, 'History');
     if (!exists(f)) return [];
@@ -161,6 +189,23 @@ function history(p, limit = 5000) {
 // [{ url, title, bar }] — bar: on the bookmarks toolbar.
 function bookmarks(p) {
   const out = [];
+  if (p.kind === 'ember') {
+    const data = emberData(p);
+    const bm = data.bookmarks || {};
+    // Ember's bar items often have no title: use the page's title from Ember's history.
+    const titles = new Map();
+    for (const h of Array.isArray(data.history) ? data.history : []) if (h?.url && h.title && h.title !== h.url) titles.set(h.url, h.title);
+    const walk = (nodes, bar, folder) => {
+      for (const n of Array.isArray(nodes) ? nodes : []) {
+        if (!n) continue;
+        if (Array.isArray(n.children)) walk(n.children, bar, n.title || folder);
+        else if (web(n.url)) out.push({ url: n.url, title: n.title || titles.get(n.url) || '', bar, folder });
+      }
+    };
+    walk(bm.bar, true, '');
+    walk(bm.other, false, '');
+    return out;
+  }
   if (p.kind === 'chromium') {
     const f = path.join(p.dir, 'Bookmarks');
     if (!exists(f)) return out;
@@ -372,6 +417,11 @@ async function firefoxPasswords(p) {
 }
 
 async function passwords(p) {
+  if (p.kind === 'ember') {
+    // Ember keeps them locked with its own key in the system keychain; Stratos can't open that.
+    if (!exists(path.join(p.dir, 'passwords.json'))) return [];
+    throw new Error(`Ember's passwords are locked to Ember. ${csvHint('Ember')}`);
+  }
   return p.kind === 'chromium' ? chromiumPasswords(p) : firefoxPasswords(p);
 }
 

@@ -289,7 +289,7 @@ body.close-always .tab .close { display: grid; }
 /* ------------------------------------------------------------ collapsed: floating favicon strip */
 body.collapsed { --sidebar: 64px; }
 body.collapsed #sidebar { padding: 8px 4px; align-items: center; }
-body.collapsed .winctl, body.collapsed #back, body.collapsed #fwd,
+body.collapsed .winctl, body.collapsed #back, body.collapsed #fwd, body.collapsed #claudeBtn,
 body.collapsed .panel, body.collapsed #wsTitle, body.collapsed .switcher,
 body.collapsed .wslist, body.collapsed #addWs, body.collapsed #themeBtn,
 body.collapsed .tab .title, body.collapsed .tab .close, body.collapsed .tab .audio, body.collapsed .newtab span { display: none !important; }
@@ -385,6 +385,11 @@ body.collapsed .tab.split .half + .half::before, body.collapsed .tab.split .unsp
 .pane-head .pbtn:hover { background: var(--active); color: var(--fg); transform: scale(1.08); }
 .side-head { z-index: 5; }
 .side-head .sicon { width: 15px; height: 15px; border-radius: 4px; flex: none; }
+/* Claude (from Ember): the panel's header glows in the workspace color, like the active tab */
+.side-head.claude .title { font-weight: 650; letter-spacing: -.01em; }
+.side-head.claude .sicon { filter: drop-shadow(0 0 5px color-mix(in srgb, var(--accent) 70%, transparent)); }
+#claudeBtn.on { color: var(--fg); background: color-mix(in srgb, var(--accent) 26%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--accent) 45%, transparent); }
+#claudeBtn.on svg { filter: drop-shadow(0 0 4px color-mix(in srgb, var(--accent) 70%, transparent)); }
 
 /* ------------------------------------------------------------ tab groups */
 /* Shift+click picks tabs (outlined); the bar at the bottom groups them. A group is a colored

@@ -37,6 +37,8 @@
     .r .ic { width: 26px; height: 26px; border-radius: 7px; display: grid; place-items: center; background: rgba(255,255,255,.07); flex: none; font-size: 13px; }
     .r .ic img { width: 16px; height: 16px; }
     .ic .g { width: 15px; height: 15px; fill: none; stroke: var(--muted); stroke-width: 2.2; stroke-linecap: round; }
+    .r .ic.claude { background: color-mix(in srgb, var(--accent) 28%, rgba(255,255,255,.05)); }
+    .ic.claude .g { stroke: #fff; filter: drop-shadow(0 0 4px var(--accent)); }
     .r .t { flex: 1; min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
     .r .t small { color: var(--muted); margin-left: 8px; font-size: 12px; }
     .r .hint { font-size: 12px; color: var(--muted); opacity: 0; transition: opacity .12s; }
@@ -76,11 +78,13 @@
 
     const letter = (u, t) => { try { return new URL(u).hostname.replace(/^www\./, '')[0].toUpperCase(); } catch { return (t || '•')[0]; } };
     const GLASS = '<svg class="g" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="M20 20l-3.5-3.5"/></svg>';
+    // Claude (from Ember): "? question" or "@claude question", or the last row for any text.
+    const SPARK = '<svg class="g" viewBox="0 0 24 24"><path d="M12 2.5v5M12 16.5v5M2.5 12h5M16.5 12h5M5.3 5.3l3.5 3.5M15.2 15.2l3.5 3.5M5.3 18.7l3.5-3.5M15.2 8.8l3.5-3.5"/></svg>';
     // Site icon when there is one; searches get the magnifier (no emoji anywhere).
     function icon(r) {
       const d = document.createElement('div');
       d.className = 'ic';
-      const fallback = () => { if (r.type === 'search') d.innerHTML = GLASS; else d.textContent = letter(r.url || r.value, r.title); };
+      const fallback = () => { if (r.type === 'search') d.innerHTML = GLASS; else if (r.type === 'claude') { d.innerHTML = SPARK; d.classList.add('claude'); } else d.textContent = letter(r.url || r.value, r.title); };
       if (r.favicon) { const i = document.createElement('img'); i.src = r.favicon; i.onerror = () => { i.remove(); fallback(); }; d.append(i); }
       else fallback();
       return d;
@@ -210,7 +214,7 @@
       } else if (e.key === 'Tab' && sel >= 0) {
         e.preventDefault();
         const r = items[sel].r;
-        q.value = r.type === 'tab' ? (r.title || '') : (r.url || r.value);
+        q.value = r.type === 'tab' ? (r.title || '') : r.type === 'claude' ? `? ${r.value}` : (r.url || r.value);
         update();
       }
     });
