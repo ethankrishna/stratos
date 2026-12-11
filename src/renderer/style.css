@@ -332,6 +332,9 @@ body.collapsed .bottombar { justify-content: center; }
 body.collapsed.hidden-mode #sidebar { transform: translateX(calc(-100% - 20px)); opacity: 0; pointer-events: none; transition: transform .4s var(--spring), opacity .2s; }
 body.collapsed.hidden-mode.right #sidebar { transform: translateX(calc(100% + 20px)); }
 body.no-winctl .winctl { display: none; }
+/* macOS draws its own buttons on top of this spot (see syncWinctl in app.js) */
+body.mac-native .winctl { width: 54px; height: 16px; flex: none; }
+body.mac-native .winctl .dot { visibility: hidden; }
 
 .empty { white-space: pre-line; }
 

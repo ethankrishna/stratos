@@ -899,7 +899,30 @@ document.documentElement.addEventListener('mouseleave', () => { cancelExpand(); 
 window.drift.on('menu-closed', () => setTimeout(collapseIfAway, 120));
 
 // ------------------------------------------------------------------ messages from main
-window.drift.on('state', (s) => { S = s; render(); });
+window.drift.on('state', (s) => { S = s; render(); syncWinctl(); });
+
+// macOS: the window's real buttons (close, minimize, full screen / Split View) sit where the
+// sidebar's dots are, and hide with them. Main is told where the dots are whenever that changes.
+const MAC = /Macintosh/.test(navigator.userAgent);
+let winctlKey = '';
+function syncWinctl() {
+  if (!MAC) return;
+  const w = $('.winctl');
+  let r = null;
+  if (w && w.offsetParent !== null && getComputedStyle(w).display !== 'none') {
+    const b = w.getBoundingClientRect();
+    if (b.width > 0 && b.left >= 0 && b.right <= innerWidth && b.top >= 0) r = { x: Math.round(b.left), y: Math.round(b.top + b.height / 2) };
+  }
+  const k = JSON.stringify(r);
+  if (k !== winctlKey) { winctlKey = k; send('winctl', r); }
+}
+if (MAC) {
+  document.body.classList.add('mac-native');
+  new ResizeObserver(syncWinctl).observe($('#sidebar'));
+  new MutationObserver(syncWinctl).observe(document.body, { attributes: true, attributeFilter: ['class'] });
+  document.addEventListener('transitionend', syncWinctl);
+  addEventListener('resize', syncWinctl);
+}
 window.drift.on('focus-url', () => { url.focus(); url.select(); });
 window.drift.on('find-open', openFind);
 window.drift.on('found', (r) => { $('#findCount').textContent = r.total ? `${r.active}/${r.total}` : '0/0'; });

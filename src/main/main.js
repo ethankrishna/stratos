@@ -165,6 +165,7 @@ let overlay = false;   // collapsed sidebar temporarily expanded over the page
 let menuOpen = false;
 let shieldsOff = new Set();      // site hostnames with shields down
 let htmlFullscreen = false;
+let videoMadeFull = false; // the window went full screen for a video (not by the user)
 let engine = null;
 
 const hostOf = (u) => {
@@ -687,8 +688,10 @@ function ensureView(t) {
     ui.webContents.send('found', f);
     if (findOpen && island && !island.webContents.isDestroyed()) island.webContents.send('found', f);
   });
-  wc.on('enter-html-full-screen', () => { htmlFullscreen = true; win.setFullScreen(true); layout(); });
-  wc.on('leave-html-full-screen', () => { htmlFullscreen = false; win.setFullScreen(false); layout(); });
+  // A video going full screen fills the window; leaving it only exits full screen if the
+  // window wasn't already full screen (or in Split View) before.
+  wc.on('enter-html-full-screen', () => { htmlFullscreen = true; videoMadeFull = !win.isFullScreen(); if (videoMadeFull) win.setFullScreen(true); layout(); });
+  wc.on('leave-html-full-screen', () => { htmlFullscreen = false; if (videoMadeFull) win.setFullScreen(false); videoMadeFull = false; layout(); });
   wc.on('render-process-gone', () => { t.title = '💥 Tab crashed — reload'; t.loading = false; push(); });
   wc.on('did-fail-load', (_, code, desc, url, isMain) => {
     if (!isMain || code === -3) return; // -3 = aborted (e.g. user navigated away)
@@ -3435,6 +3438,13 @@ function setupIpc() {
   on('closeSidePanel', () => closeSidePanel());
   on('reloadSidePanel', () => { if (sidePanel?.id === CLAUDE_ID) { claude?.reset(); claudeView?.webContents.reload(); claudeReady = false; } else sidePanel?.view.webContents.reload(); });
   on('toggleClaude', () => toggleClaude());
+  // macOS buttons follow the sidebar's dots: { x, y } of the dots' middle-left, or null to hide.
+  on('winctl', (r) => {
+    if (process.platform !== 'darwin' || !win || win.isDestroyed()) return;
+    if (!r || !Number.isFinite(r.x) || !Number.isFinite(r.y)) { win.setWindowButtonVisibility(false); return; }
+    win.setWindowButtonPosition({ x: Math.max(0, Math.round(r.x)), y: Math.max(0, Math.round(r.y - 8)) });
+    win.setWindowButtonVisibility(true);
+  });
   on('history', (q) => ui.webContents.send('history', queryHistory(q)));
   on('historyOpen', (url) => { if (isWeb(url)) createTab({ url, index: nextIndex() }); });
   on('historyRemove', (url) => { history = history.filter((h) => h.url !== url); saveHistory(); ui.webContents.send('history-changed'); });
@@ -3834,7 +3844,10 @@ function setupIpc() {
 function createWindow() {
   win = new BaseWindow({
     width: 1440, height: 920, minWidth: 640, minHeight: 420,
-    frame: false, backgroundColor: '#141318', title: 'Stratos', icon: path.join(SRC, 'assets', 'icon.png'),
+    backgroundColor: '#141318', title: 'Stratos', icon: path.join(SRC, 'assets', 'icon.png'),
+    // On a Mac the window keeps macOS' own buttons (placed where the sidebar's dots are), so the
+    // green one offers full screen, Split View and tiling next to other apps' windows.
+    ...(process.platform === 'darwin' ? { titleBarStyle: 'hidden', trafficLightPosition: { x: 20, y: 24 } } : { frame: false }),
   });
   ui = new WebContentsView({
     // Not sandboxed: the preload loads the extension toolbar element. The UI only loads Stratos' own files.
