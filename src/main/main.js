@@ -3066,6 +3066,24 @@ function openClaude() {
   if (island && !island.webContents.isDestroyed()) win.contentView.addChildView(island); // buddy stays on top
   animateLayout(); push();
 }
+// Cmd+J: Gemini's own site in the side panel, signed in with the same Google account as your tabs.
+const GEMINI_ID = 'gemini';
+function toggleGemini() {
+  if (!win || win.isDestroyed()) return;
+  if (sidePanel?.id === GEMINI_ID) { closeSidePanel(); activeWc()?.focus(); return; }
+  closeSidePanel(true);
+  sideAway = null;
+  const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
+  view.setBackgroundColor(settings.bg);
+  sidePanel = { id: GEMINI_ID, name: 'Gemini', view, head: null };
+  win.contentView.addChildView(view);
+  if (island && !island.webContents.isDestroyed()) win.contentView.addChildView(island); // buddy stays on top
+  view.webContents.setWindowOpenHandler(({ url: u }) => { if (/^https?:/i.test(u)) createTab({ url: u, index: nextIndex() }); return { action: 'deny' }; });
+  view.webContents.on('before-input-event', (e, input) => { if (handleKey(input)) e.preventDefault(); });
+  view.webContents.loadURL('https://gemini.google.com/app');
+  animateLayout(); push();
+  setTimeout(() => { if (!view.webContents.isDestroyed()) view.webContents.focus(); }, 60);
+}
 function toggleClaude() {
   if (sidePanel?.id === CLAUDE_ID) { closeSidePanel(); activeWc()?.focus(); return; }
   openClaude();
@@ -3113,7 +3131,7 @@ function claudeMenu(t, p) {
   if (!p.isEditable && !sel && isWeb(t.url)) {
     items.push(
       { label: 'Summarize Page with Claude', accelerator: 'CmdOrCtrl+Shift+U', click: () => askClaude('summarize') },
-      { label: 'Ask Claude About This Page', accelerator: 'CmdOrCtrl+J', click: () => askClaude('focus') }, sep,
+      { label: 'Gemini', accelerator: 'CmdOrCtrl+J', click: () => toggleGemini() }, sep,
     );
   }
   return items;
@@ -3388,7 +3406,7 @@ function handleKey(input) {
   if (c && k === 'q') { app.quit(); return true; }
   if (c && k === ',') { openSettings(); return true; }
   // Claude: Ctrl+J asks about the page, Ctrl+Shift+U summarizes it, Ctrl+Shift+. shows/hides the panel
-  if (c && !s && k === 'j') { askClaude('focus'); return true; }
+  if (c && !s && k === 'j') { toggleGemini(); return true; }
   if (c && s && k === 'u') { if (!tabs.get(activeId)?.private) askClaude('summarize'); return true; }
   if (c && s && (input.code === 'Period' || k === '.' || k === '>')) { toggleClaude(); return true; }
   if (k === 'escape' && wc?.isLoading()) { wc.stop(); return false; }
