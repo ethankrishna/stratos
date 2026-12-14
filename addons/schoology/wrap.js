@@ -585,8 +585,8 @@
     head.append(pp, btn);
     top.prepend(head);
   }
-  // Right side of a class: how your latest work went. The overall grade stays off class
-  // pages on purpose; it's on the Grades page.
+  // Right side of a class: only what's missing. Grades (overall and recent scores) stay off
+  // class pages on purpose; they're on the Grades page.
   async function classSide() {
     const col = $('#right-column-inner') || $('#right-column');
     if (!col || !courseId || $('.sx-side-cards')) return;
@@ -594,10 +594,8 @@
     col.prepend(wrap);
     let d;
     try { d = await classGrades(courseId); } catch { return; }
-    const graded = d.items.filter((i) => i.grade != null && !i.excused).sort((a, b) => b.when - a.when);
     const missing = d.items.filter((i) => i.missing);
     if (missing.length) wrap.append(listCard(`Missing · ${missing.length}`, missing.slice(0, 5), 'r'));
-    if (graded.length) wrap.append(listCard('Recently graded', graded.slice(0, 7)));
   }
   function listCard(name, items, cls) {
     const c = h('div', `sx-card sx-list${cls ? ` ${cls}` : ''}`);
