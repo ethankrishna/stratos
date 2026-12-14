@@ -585,24 +585,15 @@
     head.append(pp, btn);
     top.prepend(head);
   }
-  // Right side of a class: your grade (with What if) and how your latest work went.
+  // Right side of a class: how your latest work went. The overall grade stays off class
+  // pages on purpose; it's on the Grades page.
   async function classSide() {
     const col = $('#right-column-inner') || $('#right-column');
     if (!col || !courseId || $('.sx-side-cards')) return;
     const wrap = h('div', 'sx-side-cards');
     col.prepend(wrap);
-    const title = ($('#center-top h1.page-title') || {}).textContent?.trim() || '';
-    const gc = h('div', 'sx-card sx-grade');
-    const gv = h('div', 'sx-grade-v', '…');
-    const wi = h('button', 'sx-btn accent'); wi.append(icon('spark'), h('span', '', 'What if…'));
-    wi.onclick = () => whatIf(courseId, title);
-    gc.append(h('div', 'sx-card-h', 'Your grade'), gv, wi);
-    wrap.append(gc);
     let d;
-    try { d = await classGrades(courseId); } catch { gv.textContent = '–'; return; }
-    const v = d.shown ?? calc(d.cats, d.items);
-    gv.textContent = '';
-    gv.append(h('b', tone(v), pct(v)), h('span', '', letter(v)));
+    try { d = await classGrades(courseId); } catch { return; }
     const graded = d.items.filter((i) => i.grade != null && !i.excused).sort((a, b) => b.when - a.when);
     const missing = d.items.filter((i) => i.missing);
     if (missing.length) wrap.append(listCard(`Missing · ${missing.length}`, missing.slice(0, 5), 'r'));
