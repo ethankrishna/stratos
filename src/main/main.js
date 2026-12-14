@@ -3067,10 +3067,12 @@ function openClaude() {
   animateLayout(); push();
 }
 // Cmd+J: Gemini's own site in the side panel, signed in with the same Google account as your tabs.
+// It opens with a screenshot of the current page pasted in, so Gemini can see it (not for private tabs).
 const GEMINI_ID = 'gemini';
-function toggleGemini() {
+async function toggleGemini() {
   if (!win || win.isDestroyed()) return;
   if (sidePanel?.id === GEMINI_ID) { closeSidePanel(); activeWc()?.focus(); return; }
+  const shot = tabs.get(activeId)?.private ? null : await activeWc()?.capturePage().catch(() => null);
   closeSidePanel(true);
   sideAway = null;
   const view = new WebContentsView({ webPreferences: { session: session.defaultSession, sandbox: true, contextIsolation: true } });
@@ -3083,6 +3085,13 @@ function toggleGemini() {
   view.webContents.loadURL('https://gemini.google.com/app');
   animateLayout(); push();
   setTimeout(() => { if (!view.webContents.isDestroyed()) view.webContents.focus(); }, 60);
+  // shortcut: waits a fixed 1.5 s for Gemini's prompt box after load; wait for the box itself if pastes go missing.
+  if (shot && !shot.isEmpty()) view.webContents.once('did-finish-load', () => setTimeout(() => {
+    if (view.webContents.isDestroyed()) return;
+    clipboard.writeImage(shot);
+    view.webContents.focus();
+    view.webContents.paste();
+  }, 1500));
 }
 function toggleClaude() {
   if (sidePanel?.id === CLAUDE_ID) { closeSidePanel(); activeWc()?.focus(); return; }
