@@ -12,7 +12,7 @@ const { app, net } = require('electron');
 
 let HASHES = {};
 try { HASHES = require('./addon-hashes.json'); } catch { /* from source: no hashes */ }
-const REPO = 'agsid/stratos';
+const REPO = 'ethankrishna/stratos';
 const KNOWN = ['schoology'];
 const FILE_RE = /^[a-z0-9_-]+\.(html|js|css|svg)$/;
 let root = null;

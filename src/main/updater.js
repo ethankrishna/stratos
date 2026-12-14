@@ -8,7 +8,7 @@
 // The Microsoft Store copy is updated by the Store, so it doesn't check at all.
 const { app, net, shell } = require('electron');
 
-const REPO = 'agsid/stratos';
+const REPO = 'ethankrishna/stratos';
 const MAC_DMG = 'Stratos-mac.dmg';
 
 let updater = null;

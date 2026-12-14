@@ -118,7 +118,7 @@
     "publish": [
       {
         "provider": "github",
-        "owner": "agsid",
+        "owner": "ethankrishna",
         "repo": "stratos",
         "releaseType": "release"
       }
