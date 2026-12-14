@@ -120,9 +120,10 @@ const WPS_CALENDAR = {
   shortDays: ['2026-09-09', '2026-10-21', '2026-11-02', '2026-12-09', '2026-12-23', '2027-01-13', '2027-01-19', '2027-01-20', '2027-03-10', '2027-04-07', '2027-06-09', '2027-06-10', '2027-06-11'],
 };
 
-// The known real week (the letters run backwards and skip around, so later dates are
-// worked out from these and can be corrected with "Today is…").
-const WILTON_DAYMAP = { '2026-11-16': 'B', '2026-11-17': 'A', '2026-11-18': 'D', '2026-11-19': 'C', '2026-11-20': 'B', '2026-12-07': 'B' };
+// A known letter day: the rotation runs A, B, C, D, so other dates are worked out from it
+// (and can be corrected with "Today is…").
+// shortcut: saved schedules keep their own rotationStep/dayMap, so only new ones get this; bump WPS_CALENDAR.rev with a migration if old ones need it.
+const WILTON_DAYMAP = { '2026-12-14': 'C' };
 
 function wilton() {
   const letters = ['A', 'B', 'C', 'D'];
@@ -152,7 +153,7 @@ function wilton() {
     version: 2,
     school: {
       name: 'Wilton High School', weekdays: [0, 1, 2, 3, 4], schoolDaysOnly: true,
-      rotationLength: 4, rotationStep: -1, dayLabels: letters, anchorDate: '2026-11-16', anchorDay: 2,
+      rotationLength: 4, rotationStep: 1, dayLabels: letters, anchorDate: '2026-12-14', anchorDay: 3,
       classPeriodCount: 5, dayMap, schedules, daysOff: WPS_CALENDAR.daysOff.map((x) => ({ ...x })), yearEnd: WPS_CALENDAR.yearEnd, advisoryEnabled: true,
       advisoryWeekday: WILTON_ADV_WEEKDAY, wiltonRev: WPS_CALENDAR.rev, advisoryClass: 'adv', shortDays: [...WPS_CALENDAR.shortDays], lunch: { enabled: true, byClass: true, minBlock: 100 },
     },
