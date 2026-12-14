@@ -3085,13 +3085,20 @@ async function toggleGemini() {
   view.webContents.loadURL('https://gemini.google.com/app');
   animateLayout(); push();
   setTimeout(() => { if (!view.webContents.isDestroyed()) view.webContents.focus(); }, 60);
-  // shortcut: waits a fixed 1.5 s for Gemini's prompt box after load; wait for the box itself if pastes go missing.
-  if (shot && !shot.isEmpty()) view.webContents.once('did-finish-load', () => setTimeout(() => {
-    if (view.webContents.isDestroyed()) return;
-    clipboard.writeImage(shot);
-    view.webContents.focus();
-    view.webContents.paste();
-  }, 1500));
+  // Paste once Gemini's prompt box exists (checked every 250 ms, up to 15 s), focused first.
+  const FIND_BOX = `(() => { const b = document.querySelector('rich-textarea [contenteditable="true"], div[contenteditable="true"][role="textbox"], .ql-editor[contenteditable="true"]'); if (!b) return false; b.focus(); return true; })()`;
+  if (shot && !shot.isEmpty()) view.webContents.once('did-finish-load', async () => {
+    for (let i = 0; i < 60; i++) {
+      if (view.webContents.isDestroyed()) return;
+      if (await view.webContents.executeJavaScript(FIND_BOX).catch(() => false)) {
+        clipboard.writeImage(shot);
+        view.webContents.focus();
+        view.webContents.paste();
+        return;
+      }
+      await new Promise((r) => setTimeout(r, 250));
+    }
+  });
 }
 function toggleClaude() {
   if (sidePanel?.id === CLAUDE_ID) { closeSidePanel(); activeWc()?.focus(); return; }
