@@ -5,7 +5,7 @@
 //  - a class countdown during school
 //  - toasts and "Copied" notes, which grow out of the pill and shrink back into it
 //  - developer mode (Ctrl+D): the buddy holds the device / console / screenshot tools
-// The buddy has moods: a happy hop when something good happens, sleepy eyes late at night.
+// The buddy has moods: a happy hop when something good happens, a z late at night (its eyes stay the ones you picked).
 // The view is resized to what is showing (island:size in main.js), so the rest of the
 // page stays clickable.
 import { createRoot } from 'react-dom/client';
@@ -544,7 +544,7 @@ function App() {
   // late at night (and not doing anything) the buddy gets sleepy; good news makes it happy
   const hour = new Date(now).getHours();
   const mood = happy ? 'happy' : (hour >= 22 || hour < 6) && !timerEnd ? 'sleepy' : '';
-  const look = { shape: cfg.shape || 'Ball', eyes: mood === 'happy' ? 'Happy' : mood === 'sleepy' ? 'Sleepy' : (cfg.eyes || 'Slant') };
+  const look = { shape: cfg.shape || 'Ball', eyes: mood === 'happy' ? 'Happy' : (cfg.eyes || 'Slant') };
   const tone = { '--buddy-body': body, '--buddy-eye': lum > 0.55 ? '#0b0a0f' : '#ffffff' };
   const breakIn = cfg.breakAt ? Math.max(1, Math.round((cfg.breakAt - now) / 60000)) : null;
 
