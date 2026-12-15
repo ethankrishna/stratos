@@ -526,13 +526,6 @@ export function EyeTracker({
             </g>
           ))}
         </g>
-        {new Date().getMonth() === 11 && (
-          <g className="eyt-hat" transform="rotate(-12 50 8)">
-            <path d="M26 10 Q50 -2 74 10 L60 -30 Q56 -38 88 -26 Z" fill="#d62f3a" />
-            <rect x="20" y="4" width="60" height="12" rx="6" fill="#f4f2ee" />
-            <circle cx="88" cy="-26" r="7" fill="#f4f2ee" />
-          </g>
-        )}
       </svg>
       {idle ? null : (
         <span
